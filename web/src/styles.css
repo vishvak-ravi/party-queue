@@ -55,6 +55,9 @@ li {
 
 .now-playing li { border-left: 2px solid #7c6cff; padding-left: 0.75rem; }
 .now-playing .title { font-size: 1.125rem; font-weight: 600; }
+.now-playing .info { flex: 1; min-width: 0; }
+.progress { height: 3px; margin-top: 0.6rem; background: #2a2a35; border-radius: 999px; overflow: hidden; }
+.progress > div { height: 100%; background: #7c6cff; border-radius: inherit; transition: width 0.25s linear; }
 
 /* Cap the height so a long queue scrolls inside itself, not over the page. */
 .up-next { max-height: 30vh; overflow-y: auto; }

@@ -31,7 +31,43 @@ function AddIcon({ state }: { state: AddState | 'idle' }) {
   );
 }
 
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Where the server's player was at `receivedAt` (a performance.now() time). */
+interface Playback {
+  elapsedS: number;
+  rate: number;
+  receivedAt: number;
+}
+
+/**
+ * Song seconds played so far, counted forward locally between server events
+ * and re-rendered a few times a second. The server still decides when the
+ * song ends; this only draws it.
+ */
+function useElapsed(song: Song, playback: Playback | null) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, []);
+  if (!playback) return 0;
+  const sinceEvent = ((performance.now() - playback.receivedAt) / 1000) * playback.rate;
+  return Math.min(song.durationS, playback.elapsedS + sinceEvent);
+}
+
+function Progress({ song, playback }: { song: Song; playback: Playback | null }) {
+  const elapsed = useElapsed(song, playback);
+  return (
+    <div className="progress" aria-hidden="true">
+      <div style={{ width: `${(elapsed / song.durationS) * 100}%` }} />
+    </div>
+  );
+}
+
+function Elapsed({ song, playback }: { song: Song; playback: Playback }) {
+  return <>{mmss(useElapsed(song, playback))} / </>;
+}
 
 const LOGIN_ERROR: Record<Exclude<LoginResult, 'ok'>, string> = {
   wrong: 'That host token is wrong.',
@@ -110,11 +146,12 @@ interface QueuePanelProps {
   onRemove?: (index: number, song: Song) => void;
   removing: boolean;
   notice: string | null;
+  playback: Playback | null;
 }
 
 // The first song in the queue is what's playing; the rest is up next.
 // Skipping is removing index 0.
-function QueuePanel({ queue, error, onRemove, removing, notice }: QueuePanelProps) {
+function QueuePanel({ queue, error, onRemove, removing, notice, playback }: QueuePanelProps) {
   const [now, ...upNext] = queue ?? [];
 
   return (
@@ -132,12 +169,16 @@ function QueuePanel({ queue, error, onRemove, removing, notice }: QueuePanelProp
           {now ? (
             <ul className="now-playing">
               <li>
-                <div>
+                <div className="info">
                   <div className="title">{now.title}</div>
                   <div className="artist">{now.artist}</div>
+                  <Progress song={now} playback={playback} />
                 </div>
                 <div className="row-end">
-                  <span className="time">{mmss(now.durationS)}</span>
+                  <span className="time">
+                    {playback && <Elapsed song={now} playback={playback} />}
+                    {mmss(now.durationS)}
+                  </span>
                   {onRemove && (
                     <button
                       type="button"
@@ -204,6 +245,7 @@ export function App() {
   const [isHost, setIsHost] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [playback, setPlayback] = useState<Playback | null>(null);
 
   useEffect(() => {
     if (!notice) return;
@@ -258,7 +300,9 @@ export function App() {
   useEffect(() => {
     const events = new EventSource('/api/queue/events');
     events.addEventListener('queue', (e) => {
-      setQueue(JSON.parse(e.data).queue);
+      const data = JSON.parse(e.data);
+      setQueue(data.queue);
+      setPlayback(data.playback ? { ...data.playback, receivedAt: performance.now() } : null);
       setQueueError(false);
     });
     events.onerror = () => setQueueError(true);
@@ -291,6 +335,7 @@ export function App() {
         onRemove={isHost ? removeSong : undefined}
         removing={removing}
         notice={notice}
+        playback={playback}
       />
       <main>
         <h2>Add a song</h2>

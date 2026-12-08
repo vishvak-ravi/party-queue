@@ -47,17 +47,7 @@ function HostPrompt({ onDone }: { onDone: () => void }) {
   );
 }
 
-function QueuePanel() {
-  const [queue, setQueue] = useState<Song[] | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    api('/api/queue')
-      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
-      .then((d) => setQueue(d.queue))
-      .catch(() => setError(true));
-  }, []);
-
+function QueuePanel({ queue, error }: { queue: Song[] | null; error: boolean }) {
   return (
     <section className="queue" aria-label="Queue">
       <h2>
@@ -88,9 +78,18 @@ function QueuePanel() {
 
 export function App() {
   const [askHost, setAskHost] = useState(true);
+  const [queue, setQueue] = useState<Song[] | null>(null);
+  const [queueError, setQueueError] = useState(false);
   const [q, setQ] = useState('');
   const [songs, setSongs] = useState<Song[]>([]);
   const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api('/api/queue')
+      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+      .then((d) => setQueue(d.queue))
+      .catch(() => setQueueError(true));
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -108,7 +107,7 @@ export function App() {
 
   return (
     <>
-      <QueuePanel />
+      <QueuePanel queue={queue} error={queueError} />
       <main>
         <h1>aux</h1>
         <input

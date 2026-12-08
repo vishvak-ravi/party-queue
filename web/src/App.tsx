@@ -10,13 +10,28 @@ interface Song {
 
 type AddState = 'adding' | 'added' | 'failed';
 const ADD_LABEL: Record<AddState | 'idle', string> = {
-  idle: 'Add',
+  idle: 'Add to queue',
   adding: 'Adding…',
-  added: 'Added ✓',
-  failed: 'Failed',
+  added: 'Added',
+  failed: 'Couldn’t add, try again',
 };
 
-const mmss =(s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const ICON_PATH: Record<AddState | 'idle', string> = {
+  idle: 'M12 5v14M5 12h14', // plus
+  adding: 'M12 5v14M5 12h14',
+  added: 'M5 12.5l4.5 4.5L19 7.5', // check
+  failed: 'M7 7l10 10M17 7L7 17', // cross
+};
+
+function AddIcon({ state }: { state: AddState | 'idle' }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d={ICON_PATH[state]} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function HostPrompt({ onDone }: { onDone: () => void }) {
   const [token, setToken] = useState('');
@@ -164,8 +179,9 @@ export function App() {
                     disabled={state === 'adding'}
                     onClick={() => addSong(s.id)}
                     aria-label={`Add ${s.title} to the queue`}
+                    title={ADD_LABEL[state ?? 'idle']}
                   >
-                    {ADD_LABEL[state ?? 'idle']}
+                    <AddIcon state={state ?? 'idle'} />
                   </button>
                 </div>
               </li>

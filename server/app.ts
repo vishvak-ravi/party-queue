@@ -22,9 +22,25 @@ export interface AppOptions {
   hostPassword?: string;
   /** How often an idle event stream gets a ping. */
   heartbeatMs?: number;
+  /** Song-seconds per real second. 1 is real time; raise it to demo quickly. */
+  playbackRate?: number;
 }
 
-export function createApp({ catalog, storePath, hostPassword, heartbeatMs = 20_000 }: AppOptions) {
+/** Sent with every queue event so clients can draw progress for the current song. */
+export interface Playback {
+  /** How far into queue[0] the player is, in song seconds, when the event was sent. */
+  elapsedS: number;
+  /** Song seconds per real second, so clients can keep counting between events. */
+  rate: number;
+}
+
+export function createApp({
+  catalog,
+  storePath,
+  hostPassword,
+  heartbeatMs = 20_000,
+  playbackRate = 1,
+}: AppOptions) {
   const byId = new Map(catalog.map((s) => [s.id, s]));
   const byTitle = [...catalog].sort((a, b) => a.title.localeCompare(b.title));
   const hostAuth = createHostAuth(hostPassword);
@@ -45,13 +61,40 @@ export function createApp({ catalog, storePath, hostPassword, heartbeatMs = 20_0
     return c.json({ ok: true });
   });
 
-  // Open SSE streams. Every write goes through commit(), which saves the queue
-  // and then pushes the whole thing to everyone who is connected.
-  const subscribers = new Set<(queue: Song[]) => void>();
-  const commit = (queue: Song[]) => {
-    writeQueue(storePath, queue);
-    for (const send of subscribers) send(queue);
+  // The player is a timer: queue[0] is playing, and when its duration has
+  // passed it is shifted off. The clock lives in memory only, so a server
+  // restart starts the current song over.
+  let startedAt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const playback = (): Playback => ({ elapsedS: ((Date.now() - startedAt) / 1000) * playbackRate, rate: playbackRate });
+
+  const schedule = (queue: Song[]) => {
+    clearTimeout(timer);
+    if (queue.length === 0) return;
+    const endsAt = startedAt + (queue[0].durationS * 1000) / playbackRate;
+    timer = setTimeout(() => {
+      const next = readQueue(storePath);
+      next.shift();
+      commit(next, { newSong: true });
+    }, Math.max(0, endsAt - Date.now()));
+    // Don't hold the process open just for the player (matters in tests).
+    timer.unref?.();
   };
+
+  // Open SSE streams. Every write goes through commit(), which saves the queue,
+  // resets the player if a different song is now at the top, and pushes the
+  // whole thing to everyone who is connected.
+  const subscribers = new Set<(queue: Song[], playback: Playback) => void>();
+  const commit = (queue: Song[], { newSong }: { newSong: boolean }) => {
+    if (newSong) startedAt = Date.now();
+    writeQueue(storePath, queue);
+    schedule(queue);
+    const now = playback();
+    for (const send of subscribers) send(queue, now);
+  };
+
+  schedule(readQueue(storePath));
 
   app.get('/api/songs', (c) => {
     const q = (c.req.query('q') ?? '').trim().toLowerCase();
@@ -63,18 +106,19 @@ export function createApp({ catalog, storePath, hostPassword, heartbeatMs = 20_0
 
   app.get('/api/queue', (c) => c.json({ queue: readQueue(storePath) }));
 
-  // Server-sent events: a `queue` event with the full queue on connect and
-  // after every change. A reconnecting client is back in sync from the first
-  // event, so there is nothing to replay.
+  // Server-sent events: a `queue` event with the full queue and playback
+  // position on connect and after every change, including the player moving
+  // on. A reconnecting client is back in sync from the first event, so there
+  // is nothing to replay.
   app.get('/api/queue/events', (c) =>
     streamSSE(c, async (stream) => {
-      const send = (queue: Song[]) => {
-        stream.writeSSE({ event: 'queue', data: JSON.stringify({ queue }) }).catch(() => {});
+      const send = (queue: Song[], playback: Playback) => {
+        stream.writeSSE({ event: 'queue', data: JSON.stringify({ queue, playback }) }).catch(() => {});
       };
       subscribers.add(send);
       stream.onAbort(() => void subscribers.delete(send));
       try {
-        send(readQueue(storePath));
+        send(readQueue(storePath), playback());
         // Heartbeat so proxies and phone networks don't drop an idle stream.
         while (!stream.aborted && !stream.closed) {
           await stream.sleep(heartbeatMs);
@@ -94,7 +138,8 @@ export function createApp({ catalog, storePath, hostPassword, heartbeatMs = 20_0
 
     const queue = readQueue(storePath);
     queue.push(song);
-    commit(queue);
+    // Into an empty queue, it starts playing now.
+    commit(queue, { newSong: queue.length === 1 });
     return c.json({ queue });
   });
 
@@ -117,7 +162,8 @@ export function createApp({ catalog, storePath, hostPassword, heartbeatMs = 20_0
       return c.json({ error: 'the queue changed; that song is no longer at that index' }, 409);
     }
     queue.splice(index, 1);
-    commit(queue);
+    // Removing index 0 is a skip: the next song starts from the beginning.
+    commit(queue, { newSong: index === 0 });
     return c.json({ queue });
   });
 

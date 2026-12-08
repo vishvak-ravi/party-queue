@@ -17,6 +17,7 @@ const app = createApp({
   catalog,
   storePath: fileURLToPath(new URL(process.env.STORE_PATH ?? 'data/store.json', root)),
   hostPassword: process.env.HOST_PASSWORD,
+  playbackRate: Number(process.env.PLAYBACK_SPEED) || 1,
 });
 
 const port = Number(process.env.PORT ?? 4000);

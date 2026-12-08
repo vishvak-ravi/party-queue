@@ -19,7 +19,7 @@ input {
   outline: none;
 }
 input:focus { border-color: #7c6cff; }
-ul { list-style: none; margin: 1rem 0 0; padding: 0; }
+ul, ol { list-style: none; margin: 1rem 0 0; padding: 0; }
 li {
   display: flex;
   justify-content: space-between;
@@ -31,3 +31,70 @@ li {
 .artist, .time { color: #8b8b9a; font-size: 0.875rem; }
 .time { font-variant-numeric: tabular-nums; }
 .empty { color: #8b8b9a; justify-content: center; }
+
+/* Queue, pinned to the top of the viewport */
+.queue {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #14141a;
+  border-bottom: 1px solid #2a2a35;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+.queue > * { max-width: 640px; margin-left: auto; margin-right: auto; padding: 0 1rem; box-sizing: border-box; }
+.queue h2 {
+  margin-top: 0.85rem;
+  margin-bottom: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8b8b9a;
+}
+.queue .count {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #2a2a35;
+  color: #ececf1;
+}
+/* Cap the height so a long queue scrolls inside the panel, not over the page. */
+.queue ol { margin-top: 0.5rem; max-height: 35vh; overflow-y: auto; }
+.queue .empty { margin: 0.6rem auto 0.85rem; }
+.queue li:last-child { border-bottom: none; }
+.queue li.now .title { color: #a99dff; }
+.queue li.now .title::before { content: '▶ '; font-size: 0.75em; }
+
+/* Host prompt */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.6);
+}
+.dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 1.25rem;
+  background: #191920;
+  border: 1px solid #2a2a35;
+  border-radius: 12px;
+}
+.dialog h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.dialog p { margin: 0 0 1rem; color: #8b8b9a; font-size: 0.9rem; }
+.dialog input { background: #0e0e11; }
+.actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+button {
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: #7c6cff;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button.secondary { color: inherit; background: transparent; border-color: #2a2a35; }
+button:disabled { opacity: 0.45; cursor: default; }

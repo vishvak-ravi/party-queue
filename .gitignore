@@ -3,3 +3,6 @@ dist
 .env
 data/store.json
 .DS_Store
+test-results
+playwright-report
+data/store.e2e.json

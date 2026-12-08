@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, setHostToken } from './api';
+import { api, clearHostToken, loginAsHost, type LoginResult } from './api';
 
 interface Song {
   id: number;
@@ -33,36 +33,61 @@ function AddIcon({ state }: { state: AddState | 'idle' }) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function HostPrompt({ onDone }: { onDone: () => void }) {
+const LOGIN_ERROR: Record<Exclude<LoginResult, 'ok'>, string> = {
+  wrong: 'That host token is wrong.',
+  unavailable: 'Host login is off: the server has no HOST_PASSWORD set.',
+  error: 'Couldn’t reach the server. Try again.',
+};
+
+function HostPrompt({ onDone }: { onDone: (isHost: boolean) => void }) {
   const [token, setToken] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="backdrop" onKeyDown={(e) => e.key === 'Escape' && onDone()}>
+    <div className="backdrop" onKeyDown={(e) => e.key === 'Escape' && onDone(false)}>
       <form
         className="dialog"
         role="dialog"
         aria-labelledby="host-prompt-title"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          setHostToken(token);
-          onDone();
+          setChecking(true);
+          setError(null);
+          const result = await loginAsHost(token.trim());
+          setChecking(false);
+          if (result === 'ok') return onDone(true);
+          setError(LOGIN_ERROR[result]);
+          input.current?.select();
         }}
       >
         <h2 id="host-prompt-title">Are you the host?</h2>
         <p>Enter the host token to skip and remove songs. Guests can skip this.</p>
         <input
+          ref={input}
           type="password"
           placeholder="Host token"
           value={token}
-          onChange={(e) => setToken(e.target.value)}
+          onChange={(e) => {
+            setToken(e.target.value);
+            setError(null);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'host-prompt-error' : undefined}
           autoFocus
         />
+        {error && (
+          <p id="host-prompt-error" className="error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="actions">
-          <button type="button" className="secondary" onClick={onDone}>
+          <button type="button" className="secondary" onClick={() => onDone(false)}>
             Skip
           </button>
-          <button type="submit" disabled={!token.trim()}>
-            Continue
+          <button type="submit" disabled={!token.trim() || checking}>
+            {checking ? 'Checking…' : 'Continue'}
           </button>
         </div>
       </form>
@@ -70,13 +95,36 @@ function HostPrompt({ onDone }: { onDone: () => void }) {
   );
 }
 
-function QueuePanel({ queue, error }: { queue: Song[] | null; error: boolean }) {
+function RemoveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+interface QueuePanelProps {
+  queue: Song[] | null;
+  error: boolean;
+  /** Set only for the host: shows a remove button on each song. */
+  onRemove?: (index: number, song: Song) => void;
+  removing: boolean;
+  notice: string | null;
+}
+
+function QueuePanel({ queue, error, onRemove, removing, notice }: QueuePanelProps) {
   return (
     <section className="queue" aria-label="Queue">
       <h2>
         Queue{queue && <span className="count">{queue.length}</span>}
+        {onRemove && <span className="host-badge">Host</span>}
       </h2>
-      {error ? (
+      {notice && (
+        <p className="notice" role="alert">
+          {notice}
+        </p>
+      )}
+      {error && !queue ? (
         <p className="empty">Couldn’t load the queue</p>
       ) : !queue ? (
         <p className="empty">Loading…</p>
@@ -90,7 +138,21 @@ function QueuePanel({ queue, error }: { queue: Song[] | null; error: boolean }) 
                 <div className="title">{s.title}</div>
                 <div className="artist">{s.artist}</div>
               </div>
-              <span className="time">{mmss(s.durationS)}</span>
+              <div className="row-end">
+                <span className="time">{mmss(s.durationS)}</span>
+                {onRemove && (
+                  <button
+                    type="button"
+                    className="remove"
+                    disabled={removing}
+                    onClick={() => onRemove(i, s)}
+                    aria-label={`Remove ${s.title} from the queue`}
+                    title="Remove from queue"
+                  >
+                    <RemoveIcon />
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ol>
@@ -106,6 +168,38 @@ export function App() {
   const [q, setQ] = useState('');
   const [songs, setSongs] = useState<Song[]>([]);
   const [addState, setAddState] = useState<Record<number, AddState>>({});
+  const [isHost, setIsHost] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  // songId guards against removing the wrong song if the queue moved since
+  // this screen last updated. One removal at a time, for the same reason.
+  const removeSong = (index: number, song: Song) => {
+    setRemoving(true);
+    setNotice(null);
+    api(`/api/queue/${index}?songId=${song.id}`, { method: 'DELETE' })
+      .then((r) => {
+        // Success needs nothing here: the new queue arrives on the event stream.
+        if (r.ok) return;
+        if (r.status === 401) {
+          clearHostToken();
+          setIsHost(false);
+          setNotice('Someone else logged in as host, so you’re a guest now.');
+        } else if (r.status === 404 || r.status === 409) {
+          setNotice('The queue changed before that went through. Try again.');
+        } else {
+          setNotice(`Couldn’t remove “${song.title}”. Try again.`);
+        }
+      })
+      .catch(() => setNotice(`Couldn’t remove “${song.title}”. Try again.`))
+      .finally(() => setRemoving(false));
+  };
 
   const setSongAddState = (id: number, state: AddState | undefined) =>
     setAddState(({ [id]: _, ...rest }) => (state ? { ...rest, [id]: state } : rest));
@@ -117,23 +211,25 @@ export function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ songId: id }),
     })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
-      .then((d) => {
-        setQueue(d.queue);
-        setQueueError(false);
-        setSongAddState(id, 'added');
-      })
+      // The queue itself arrives on the event stream. Applying this response
+      // too could overwrite a newer queue with an older one.
+      .then((r) => (r.ok ? setSongAddState(id, 'added') : Promise.reject(r)))
       .catch(() => setSongAddState(id, 'failed'))
       // Put the button back to "Add" after a moment so it can be used again.
       .finally(() => setTimeout(() => setSongAddState(id, undefined), 1500));
   };
   const search = useRef<HTMLInputElement>(null);
 
+  // The event stream is the only source of queue state: it sends the full
+  // queue on connect and after every change, and EventSource reconnects itself.
   useEffect(() => {
-    api('/api/queue')
-      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
-      .then((d) => setQueue(d.queue))
-      .catch(() => setQueueError(true));
+    const events = new EventSource('/api/queue/events');
+    events.addEventListener('queue', (e) => {
+      setQueue(JSON.parse(e.data).queue);
+      setQueueError(false);
+    });
+    events.onerror = () => setQueueError(true);
+    return () => events.close();
   }, []);
 
   useEffect(() => {
@@ -152,7 +248,13 @@ export function App() {
 
   return (
     <>
-      <QueuePanel queue={queue} error={queueError} />
+      <QueuePanel
+        queue={queue}
+        error={queueError}
+        onRemove={isHost ? removeSong : undefined}
+        removing={removing}
+        notice={notice}
+      />
       <main>
         <h1>aux</h1>
         <input
@@ -192,7 +294,8 @@ export function App() {
       </main>
       {askHost && (
         <HostPrompt
-          onDone={() => {
+          onDone={(host) => {
+            setIsHost(host);
             setAskHost(false);
             search.current?.focus();
           }}

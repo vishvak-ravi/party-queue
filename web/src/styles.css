@@ -111,5 +111,32 @@ button.add.adding { opacity: 0.55; }
 button.add.added { background: #1f6f4a; }
 button.add.failed { background: #8a2c3a; }
 
+/* Host-only remove button on each queued song */
+button.remove {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: #8b8b9a;
+  background: transparent;
+  border-color: #2a2a35;
+}
+button.remove:hover:not(:disabled) { color: #fff; background: #8a2c3a; border-color: #8a2c3a; }
+.host-badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #7c6cff;
+  color: #fff;
+}
+.queue .notice {
+  margin: 0.6rem auto 0;
+  color: #f0b45a;
+  font-size: 0.875rem;
+}
+.dialog .error { margin: 0.6rem 0 0; color: #ff7b8a; }
+.dialog input[aria-invalid] { border-color: #ff7b8a; }
+
 button.secondary { color: inherit; background: transparent; border-color: #2a2a35; }
 button:disabled { opacity: 0.45; cursor: default; }

@@ -5,8 +5,12 @@
   color: #ececf1;
 }
 body { margin: 0; }
-main { max-width: 640px; margin: 0 auto; padding: 2.5rem 1rem; }
-h1 { margin: 0 0 1.25rem; font-size: 1.75rem; letter-spacing: -0.03em; }
+.page { max-width: 640px; margin: 0 auto; padding: 2.5rem 1rem; }
+header { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1.25rem; }
+h1 { margin: 0; font-size: 1.75rem; letter-spacing: -0.03em; }
+/* Section labels: same muted tone and size as the artist line. */
+h2 { margin: 1.5rem 0 0.5rem; font-size: 0.875rem; font-weight: 600; color: #8b8b9a; }
+main h2 { margin-top: 2rem; }
 input {
   width: 100%;
   box-sizing: border-box;
@@ -32,37 +36,28 @@ li {
 .time { font-variant-numeric: tabular-nums; }
 .empty { color: #8b8b9a; justify-content: center; }
 
-/* Queue, pinned to the top of the viewport */
+/* Now playing + up next, pinned to the top while the search results scroll.
+   Same background as the page, so it reads as part of it, not a separate bar. */
 .queue {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #14141a;
+  padding: 0.25rem 0 1rem;
+  background: #0e0e11;
   border-bottom: 1px solid #2a2a35;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 }
-.queue > * { max-width: 640px; margin-left: auto; margin-right: auto; padding: 0 1rem; box-sizing: border-box; }
-.queue h2 {
-  margin-top: 0.85rem;
-  margin-bottom: 0;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #8b8b9a;
-}
-.queue .count {
-  margin-left: 0.5rem;
-  padding: 0.05rem 0.45rem;
-  border-radius: 999px;
-  background: #2a2a35;
-  color: #ececf1;
-}
-/* Cap the height so a long queue scrolls inside the panel, not over the page. */
-.queue ol { margin-top: 0.5rem; max-height: 35vh; overflow-y: auto; }
-.queue .empty { margin: 0.6rem auto 0.85rem; }
+.queue h2:first-of-type { margin-top: 0; }
+.queue ul, .queue ol { margin: 0; }
 .queue li:last-child { border-bottom: none; }
-.queue li.now .title { color: #a99dff; }
-.queue li.now .title::before { content: '▶ '; font-size: 0.75em; }
+.queue .empty { margin: 0; padding: 0.65rem 0.5rem; font-size: 0.875rem; }
+.count { margin-left: 0.4rem; font-weight: 400; }
+.count::before { content: '· '; }
+
+.now-playing li { border-left: 2px solid #7c6cff; padding-left: 0.75rem; }
+.now-playing .title { font-size: 1.125rem; font-weight: 600; }
+
+/* Cap the height so a long queue scrolls inside itself, not over the page. */
+.up-next { max-height: 30vh; overflow-y: auto; }
 
 /* Host prompt */
 .backdrop {

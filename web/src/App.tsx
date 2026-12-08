@@ -112,50 +112,83 @@ interface QueuePanelProps {
   notice: string | null;
 }
 
+// The first song in the queue is what's playing; the rest is up next.
+// Skipping is removing index 0.
 function QueuePanel({ queue, error, onRemove, removing, notice }: QueuePanelProps) {
+  const [now, ...upNext] = queue ?? [];
+
   return (
     <section className="queue" aria-label="Queue">
-      <h2>
-        Queue{queue && <span className="count">{queue.length}</span>}
-        {onRemove && <span className="host-badge">Host</span>}
-      </h2>
       {notice && (
         <p className="notice" role="alert">
           {notice}
         </p>
       )}
-      {error && !queue ? (
-        <p className="empty">Couldn’t load the queue</p>
-      ) : !queue ? (
-        <p className="empty">Loading…</p>
-      ) : queue.length === 0 ? (
-        <p className="empty">Nothing queued yet</p>
+      {!queue ? (
+        <p className="empty">{error ? 'Couldn’t load the queue' : 'Loading…'}</p>
       ) : (
-        <ol>
-          {queue.map((s, i) => (
-            <li key={i} className={i === 0 ? 'now' : undefined}>
-              <div>
-                <div className="title">{s.title}</div>
-                <div className="artist">{s.artist}</div>
-              </div>
-              <div className="row-end">
-                <span className="time">{mmss(s.durationS)}</span>
-                {onRemove && (
-                  <button
-                    type="button"
-                    className="remove"
-                    disabled={removing}
-                    onClick={() => onRemove(i, s)}
-                    aria-label={`Remove ${s.title} from the queue`}
-                    title="Remove from queue"
-                  >
-                    <RemoveIcon />
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
+        <>
+          <h2>Now playing</h2>
+          {now ? (
+            <ul className="now-playing">
+              <li>
+                <div>
+                  <div className="title">{now.title}</div>
+                  <div className="artist">{now.artist}</div>
+                </div>
+                <div className="row-end">
+                  <span className="time">{mmss(now.durationS)}</span>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      className="skip"
+                      disabled={removing}
+                      onClick={() => onRemove(0, now)}
+                      aria-label={`Skip ${now.title}`}
+                    >
+                      Skip
+                    </button>
+                  )}
+                </div>
+              </li>
+            </ul>
+          ) : (
+            <p className="empty">Nothing playing. Add a song below.</p>
+          )}
+
+          <h2>
+            Up next{upNext.length > 0 && <span className="count">{upNext.length}</span>}
+          </h2>
+          {upNext.length > 0 ? (
+            <ol className="up-next">
+              {upNext.map((s, i) => (
+                <li key={i + 1}>
+                  <div>
+                    <div className="title">{s.title}</div>
+                    <div className="artist">{s.artist}</div>
+                  </div>
+                  <div className="row-end">
+                    <span className="time">{mmss(s.durationS)}</span>
+                    {onRemove && (
+                      <button
+                        type="button"
+                        className="remove"
+                        disabled={removing}
+                        onClick={() => onRemove(i + 1, s)}
+                        aria-label={`Remove ${s.title} from the queue`}
+                        title="Remove from queue"
+                      >
+                        <RemoveIcon />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="empty">Nothing up next</p>
+          )}
+        </>
       )}
     </section>
   );
@@ -247,7 +280,11 @@ export function App() {
   }, [q]);
 
   return (
-    <>
+    <div className="page">
+      <header>
+        <h1>aux</h1>
+        {isHost && <span className="host-badge">Host</span>}
+      </header>
       <QueuePanel
         queue={queue}
         error={queueError}
@@ -256,7 +293,7 @@ export function App() {
         notice={notice}
       />
       <main>
-        <h1>aux</h1>
+        <h2>Add a song</h2>
         <input
           ref={search}
           type="search"
@@ -301,6 +338,6 @@ export function App() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

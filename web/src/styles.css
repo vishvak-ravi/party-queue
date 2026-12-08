@@ -77,61 +77,54 @@ li {
   border: 1px solid #2a2a35;
   border-radius: 12px;
 }
-.dialog h2 { margin: 0 0 0.4rem; font-size: 1.15rem; }
+.dialog h2 { margin: 0 0 0.4rem; font-size: 1.15rem; color: inherit; }
 .dialog p { margin: 0 0 1rem; color: #8b8b9a; font-size: 0.9rem; }
 .dialog input { background: #0e0e11; }
 .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+/* Buttons borrow the search box's look: dark fill, thin border, accent on
+   hover and focus. Only the dialog's main action is a solid accent. */
 button {
   padding: 0.6rem 1rem;
   font: inherit;
-  font-weight: 600;
-  color: #fff;
-  background: #7c6cff;
-  border: 1px solid transparent;
+  font-weight: 500;
+  color: inherit;
+  background: #191920;
+  border: 1px solid #2a2a35;
   border-radius: 8px;
   cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
 }
-/* Add button on each search result */
-.row-end { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
-button.add {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  padding: 0;
-  border-radius: 8px;
-  transition: background-color 0.15s;
-}
-button.add.adding { opacity: 0.55; }
-button.add.added { background: #1f6f4a; }
-button.add.failed { background: #8a2c3a; }
+button:hover:not(:disabled), button:focus-visible { border-color: #7c6cff; outline: none; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { font-weight: 600; color: #fff; background: #7c6cff; border-color: #7c6cff; }
+button.secondary { background: transparent; }
 
-/* Host-only remove button on each queued song */
-button.remove {
+.row-end { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+
+/* Square icon buttons: add on search results, remove in up next. */
+button.add, button.remove {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
-  color: #8b8b9a;
-  background: transparent;
-  border-color: #2a2a35;
 }
-button.remove:hover:not(:disabled) { color: #fff; background: #8a2c3a; border-color: #8a2c3a; }
+button.add { color: #a99dff; }
+button.add.adding { opacity: 0.55; }
+button.add.added { color: #5fd49a; border-color: #2f5f48; }
+button.add.failed { color: #ff7b8a; border-color: #6a2c36; }
+button.remove { color: #8b8b9a; }
+button.remove:hover:not(:disabled) { color: #ff7b8a; border-color: #ff7b8a; }
+button.skip { padding: 0.4rem 0.85rem; font-size: 0.875rem; }
+
 .host-badge {
-  margin-left: 0.5rem;
-  padding: 0.05rem 0.45rem;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a99dff;
+  border: 1px solid #7c6cff;
   border-radius: 999px;
-  background: #7c6cff;
-  color: #fff;
 }
-.queue .notice {
-  margin: 0.6rem auto 0;
-  color: #f0b45a;
-  font-size: 0.875rem;
-}
+.queue .notice { margin: 0 0 0.75rem; font-size: 0.875rem; color: #f0b45a; }
 .dialog .error { margin: 0.6rem 0 0; color: #ff7b8a; }
 .dialog input[aria-invalid] { border-color: #ff7b8a; }
-
-button.secondary { color: inherit; background: transparent; border-color: #2a2a35; }
-button:disabled { opacity: 0.45; cursor: default; }

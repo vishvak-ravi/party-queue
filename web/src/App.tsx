@@ -86,7 +86,7 @@ function HostPrompt({ onDone }: { onDone: (isHost: boolean) => void }) {
           <button type="button" className="secondary" onClick={() => onDone(false)}>
             Skip
           </button>
-          <button type="submit" disabled={!token.trim() || checking}>
+          <button type="submit" className="primary" disabled={!token.trim() || checking}>
             {checking ? 'Checking…' : 'Continue'}
           </button>
         </div>

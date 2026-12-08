@@ -8,7 +8,15 @@ interface Song {
   durationS: number;
 }
 
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+type AddState = 'adding' | 'added' | 'failed';
+const ADD_LABEL: Record<AddState | 'idle', string> = {
+  idle: 'Add',
+  adding: 'Adding…',
+  added: 'Added ✓',
+  failed: 'Failed',
+};
+
+const mmss =(s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function HostPrompt({ onDone }: { onDone: () => void }) {
   const [token, setToken] = useState('');
@@ -82,6 +90,28 @@ export function App() {
   const [queueError, setQueueError] = useState(false);
   const [q, setQ] = useState('');
   const [songs, setSongs] = useState<Song[]>([]);
+  const [addState, setAddState] = useState<Record<number, AddState>>({});
+
+  const setSongAddState = (id: number, state: AddState | undefined) =>
+    setAddState(({ [id]: _, ...rest }) => (state ? { ...rest, [id]: state } : rest));
+
+  const addSong = (id: number) => {
+    setSongAddState(id, 'adding');
+    api('/api/queue', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ songId: id }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+      .then((d) => {
+        setQueue(d.queue);
+        setQueueError(false);
+        setSongAddState(id, 'added');
+      })
+      .catch(() => setSongAddState(id, 'failed'))
+      // Put the button back to "Add" after a moment so it can be used again.
+      .finally(() => setTimeout(() => setSongAddState(id, undefined), 1500));
+  };
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,15 +148,29 @@ export function App() {
           onChange={(e) => setQ(e.target.value)}
         />
         <ul>
-          {songs.map((s) => (
-            <li key={s.id}>
-              <div>
-                <div className="title">{s.title}</div>
-                <div className="artist">{s.artist}</div>
-              </div>
-              <span className="time">{mmss(s.durationS)}</span>
-            </li>
-          ))}
+          {songs.map((s) => {
+            const state = addState[s.id];
+            return (
+              <li key={s.id}>
+                <div>
+                  <div className="title">{s.title}</div>
+                  <div className="artist">{s.artist}</div>
+                </div>
+                <div className="row-end">
+                  <span className="time">{mmss(s.durationS)}</span>
+                  <button
+                    type="button"
+                    className={`add ${state ?? ''}`}
+                    disabled={state === 'adding'}
+                    onClick={() => addSong(s.id)}
+                    aria-label={`Add ${s.title} to the queue`}
+                  >
+                    {ADD_LABEL[state ?? 'idle']}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
           {songs.length === 0 && <li className="empty">No results</li>}
         </ul>
       </main>

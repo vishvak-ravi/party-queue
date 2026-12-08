@@ -24,7 +24,18 @@ export interface AppOptions {
   heartbeatMs?: number;
   /** Song-seconds per real second. 1 is real time; raise it to demo quickly. */
   playbackRate?: number;
+  /** Most songs one guest can have in the queue at once, counting the one playing. */
+  maxPerGuest?: number;
 }
+
+/**
+ * A queued song plus who added it. `addedBy` stays on the server: if clients
+ * could see other guests' IDs, they could send one and use up that guest's
+ * quota. Songs queued before this field existed have none and count for nobody.
+ */
+export type QueueItem = Song & { addedBy?: string };
+
+const publicQueue = (queue: QueueItem[]): Song[] => queue.map(({ addedBy, ...song }) => song);
 
 /** Sent with every queue event so clients can draw progress for the current song. */
 export interface Playback {
@@ -40,6 +51,7 @@ export function createApp({
   hostPassword,
   heartbeatMs = 20_000,
   playbackRate = 1,
+  maxPerGuest = 2,
 }: AppOptions) {
   const byId = new Map(catalog.map((s) => [s.id, s]));
   const byTitle = [...catalog].sort((a, b) => a.title.localeCompare(b.title));
@@ -86,12 +98,13 @@ export function createApp({
   // resets the player if a different song is now at the top, and pushes the
   // whole thing to everyone who is connected.
   const subscribers = new Set<(queue: Song[], playback: Playback) => void>();
-  const commit = (queue: Song[], { newSong }: { newSong: boolean }) => {
+  const commit = (queue: QueueItem[], { newSong }: { newSong: boolean }) => {
     if (newSong) startedAt = Date.now();
     writeQueue(storePath, queue);
     schedule(queue);
+    const songs = publicQueue(queue);
     const now = playback();
-    for (const send of subscribers) send(queue, now);
+    for (const send of subscribers) send(songs, now);
   };
 
   schedule(readQueue(storePath));
@@ -104,7 +117,7 @@ export function createApp({
     return c.json({ songs: songs.slice(0, 50) });
   });
 
-  app.get('/api/queue', (c) => c.json({ queue: readQueue(storePath) }));
+  app.get('/api/queue', (c) => c.json({ queue: publicQueue(readQueue(storePath)) }));
 
   // Server-sent events: a `queue` event with the full queue and playback
   // position on connect and after every change, including the player moving
@@ -118,7 +131,7 @@ export function createApp({
       subscribers.add(send);
       stream.onAbort(() => void subscribers.delete(send));
       try {
-        send(readQueue(storePath), playback());
+        send(publicQueue(readQueue(storePath)), playback());
         // Heartbeat so proxies and phone networks don't drop an idle stream.
         while (!stream.aborted && !stream.closed) {
           await stream.sleep(heartbeatMs);
@@ -130,17 +143,35 @@ export function createApp({
     }),
   );
 
-  // Body: { "songId": 42 }. Appends that catalog song to the end of the queue.
+  // Body: { "songId": 42 }, header X-Guest-Id: <the phone's random ID>.
+  // Appends that catalog song to the end of the queue, with two fairness rules:
+  // a song can only be in the queue once, and one guest can have at most
+  // maxPerGuest songs in it. Refusals carry a `reason` for the client.
   app.put('/api/queue', async (c) => {
+    const guest = c.req.header('X-Guest-Id')?.trim().slice(0, 64);
+    if (!guest) return c.json({ error: 'missing X-Guest-Id header', reason: 'no-guest' }, 400);
     const body = await c.req.json().catch(() => null);
     const song = byId.get(body?.songId);
-    if (!song) return c.json({ error: 'songId must be a catalog song id' }, 400);
+    if (!song) return c.json({ error: 'songId must be a catalog song id', reason: 'bad-song' }, 400);
 
     const queue = readQueue(storePath);
-    queue.push(song);
+    if (queue.some((s) => s.id === song.id)) {
+      return c.json({ error: 'That song is already in the queue.', reason: 'duplicate' }, 409);
+    }
+    if (queue.filter((s) => s.addedBy === guest).length >= maxPerGuest) {
+      return c.json(
+        {
+          error: `You already have ${maxPerGuest} songs in the queue. Add another once one has played.`,
+          reason: 'limit',
+        },
+        429,
+      );
+    }
+
+    queue.push({ ...song, addedBy: guest });
     // Into an empty queue, it starts playing now.
     commit(queue, { newSong: queue.length === 1 });
-    return c.json({ queue });
+    return c.json({ queue: publicQueue(queue) });
   });
 
   // Header: Authorization: Bearer <host token from POST /api/auth>.
@@ -164,7 +195,7 @@ export function createApp({
     queue.splice(index, 1);
     // Removing index 0 is a skip: the next song starts from the beginning.
     commit(queue, { newSong: index === 0 });
-    return c.json({ queue });
+    return c.json({ queue: publicQueue(queue) });
   });
 
   return app;

@@ -26,15 +26,15 @@ test('a single PUT is written to the store and read back by GET', async () => {
 
   const put = await app.request('/api/queue', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Guest-Id': 'guest-a' },
     body: JSON.stringify({ songId: mockSong.id }),
   });
   assert.equal(put.status, 200);
 
-  // It reached the JSON file on disk...
-  assert.deepEqual(JSON.parse(readFileSync(storePath, 'utf8')), [mockSong]);
+  // It reached the JSON file on disk, with who added it...
+  assert.deepEqual(JSON.parse(readFileSync(storePath, 'utf8')), [{ ...mockSong, addedBy: 'guest-a' }]);
 
-  // ...and GET reads it back.
+  // ...and GET reads it back without that.
   const get = await app.request('/api/queue');
   assert.equal(get.status, 200);
   assert.deepEqual(await get.json(), { queue: [mockSong] });
@@ -57,7 +57,7 @@ test('an open event stream gets the queue on connect and again after a PUT', asy
 
   await app.request('/api/queue', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Guest-Id': 'guest-a' },
     body: JSON.stringify({ songId: mockSong.id }),
   });
   assert.deepEqual(await nextQueue(), [mockSong]);

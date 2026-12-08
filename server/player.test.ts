@@ -33,10 +33,11 @@ const freshApp = (playbackRate = 1) =>
   createApp({ catalog, storePath: join(dir, `store-${stores++}.json`), hostPassword: PASSWORD, playbackRate });
 type App = ReturnType<typeof freshApp>;
 
+// A different guest per song, so the per-guest cap doesn't get in the way.
 const add = (app: App, songId: number) =>
   app.request('/api/queue', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Guest-Id': `guest-${songId}` },
     body: JSON.stringify({ songId }),
   });
 const queueIds = async (app: App) =>

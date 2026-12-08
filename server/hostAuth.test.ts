@@ -45,7 +45,10 @@ async function login(app: App, password: string) {
 }
 
 const addSongs = async (app: App, ...ids: number[]) => {
-  for (const songId of ids) await app.request('/api/queue', json('PUT', { songId }));
+  // A different guest per song, so the per-guest cap doesn't get in the way.
+  for (const songId of ids) {
+    await app.request('/api/queue', json('PUT', { songId }, { 'X-Guest-Id': `guest-${songId}` }));
+  }
 };
 const remove = (app: App, path: string, token?: string) =>
   app.request(path, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });

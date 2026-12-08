@@ -279,8 +279,20 @@ export function App() {
   const setSongAddState = (id: number, state: AddState | undefined) =>
     setAddState(({ [id]: _, ...rest }) => (state ? { ...rest, [id]: state } : rest));
 
+  // Why the last add of a song failed, shown under it for a few seconds:
+  // the server's own message for the 2-song cap or a duplicate.
+  const [addError, setAddError] = useState<Record<number, string>>({});
+  const setSongAddError = (id: number, message: string | undefined) =>
+    setAddError(({ [id]: _, ...rest }) => (message ? { ...rest, [id]: message } : rest));
+
   const addSong = (id: number) => {
     setSongAddState(id, 'adding');
+    setSongAddError(id, undefined);
+    const fail = (message: string) => {
+      setSongAddState(id, 'failed');
+      setSongAddError(id, message);
+      setTimeout(() => setSongAddError(id, undefined), 4000);
+    };
     api('/api/queue', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -288,11 +300,17 @@ export function App() {
     })
       // The queue itself arrives on the event stream. Applying this response
       // too could overwrite a newer queue with an older one.
-      .then((r) => (r.ok ? setSongAddState(id, 'added') : Promise.reject(r)))
-      .catch(() => setSongAddState(id, 'failed'))
+      .then(async (r) => {
+        if (r.ok) return setSongAddState(id, 'added');
+        const body = await r.json().catch(() => null);
+        fail(body?.error ?? 'Couldn’t add that song. Try again.');
+      })
+      .catch(() => fail('Couldn’t reach the server. Try again.'))
       // Put the button back to "Add" after a moment so it can be used again.
       .finally(() => setTimeout(() => setSongAddState(id, undefined), 1500));
   };
+
+  const queuedIds = new Set(queue?.map((s) => s.id));
   const search = useRef<HTMLInputElement>(null);
 
   // The event stream is the only source of queue state: it sends the full
@@ -349,23 +367,33 @@ export function App() {
         <ul>
           {songs.map((s) => {
             const state = addState[s.id];
+            // Already queued: the server would refuse it as a duplicate, so
+            // show a check and don't offer the button.
+            const queued = !state && queuedIds.has(s.id);
+            const error = addError[s.id];
             return (
               <li key={s.id}>
                 <div>
                   <div className="title">{s.title}</div>
                   <div className="artist">{s.artist}</div>
+                  {error && (
+                    <div className="add-error" id={`add-error-${s.id}`} role="alert">
+                      {error}
+                    </div>
+                  )}
                 </div>
                 <div className="row-end">
                   <span className="time">{mmss(s.durationS)}</span>
                   <button
                     type="button"
-                    className={`add ${state ?? ''}`}
-                    disabled={state === 'adding'}
+                    className={`add ${queued ? 'queued' : (state ?? '')}`}
+                    disabled={state === 'adding' || queued}
                     onClick={() => addSong(s.id)}
                     aria-label={`Add ${s.title} to the queue`}
-                    title={ADD_LABEL[state ?? 'idle']}
+                    aria-describedby={error ? `add-error-${s.id}` : undefined}
+                    title={queued ? 'Already in the queue' : ADD_LABEL[state ?? 'idle']}
                   >
-                    <AddIcon state={state ?? 'idle'} />
+                    <AddIcon state={queued ? 'added' : (state ?? 'idle')} />
                   </button>
                 </div>
               </li>

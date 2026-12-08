@@ -20,7 +20,13 @@ test("a guest sees another guest's song appear without reloading", async ({ brow
   // Lost if the page reloads, so it proves the update was pushed.
   await bob.evaluate(() => ((window as any).__sameLoad = true));
 
-  const song = alice.getByRole('main').getByRole('listitem').first();
+  // The e2e store keeps songs between runs, and a song already in the queue
+  // can't be added again, so pick the first one whose Add button is enabled.
+  const song = alice
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: alice.getByRole('button', { name: /^Add .* to the queue$/, disabled: false }) })
+    .first();
   const title = await song.locator('.title').innerText();
   await song.getByRole('button', { name: `Add ${title} to the queue` }).click();
 

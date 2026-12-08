@@ -116,6 +116,9 @@ button.add { color: #a99dff; }
 button.add.adding { opacity: 0.55; }
 button.add.added { color: #5fd49a; border-color: #2f5f48; }
 button.add.failed { color: #ff7b8a; border-color: #6a2c36; }
+button.add.queued { color: #5fd49a; background: transparent; }
+button.add.queued:disabled { opacity: 0.6; }
+.add-error { margin-top: 0.25rem; font-size: 0.8125rem; color: #ff7b8a; }
 button.remove { color: #8b8b9a; }
 button.remove:hover:not(:disabled) { color: #ff7b8a; border-color: #ff7b8a; }
 button.skip { padding: 0.4rem 0.85rem; font-size: 0.875rem; }
